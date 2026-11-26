@@ -14,24 +14,21 @@ Official repository: `https://github.com/x0c/macos-e2e-toolkit`
 
 ## First-run setup (if tools are missing)
 
-Before running any test or audit on a machine, verify both `macos-e2e` and
-`cua-driver` are available:
-
-```bash
-command -v macos-e2e && command -v cua-driver && macos-e2e doctor
-```
-
-1. **Install `macos-e2e` (if missing)** from the official repository:
+1. **Check or install `macos-e2e`**:
    ```bash
-   uv tool install git+https://github.com/x0c/macos-e2e-toolkit.git
-   # or: pipx install git+https://github.com/x0c/macos-e2e-toolkit.git
+   command -v macos-e2e || uv tool install git+https://github.com/x0c/macos-e2e-toolkit.git
+   # alternative: pipx install git+https://github.com/x0c/macos-e2e-toolkit.git
    ```
-2. **Install `cua-driver` (if missing)**: follow the official quickstart at
-   `https://cua.ai/docs/cua-driver/quickstart`, then run `cua-driver permissions grant` once.
-3. **Grant macOS permissions** if `macos-e2e doctor` flags them: enable
-   **Accessibility** and **Screen Recording** for the terminal/IDE hosting the
-   agent in System Settings → Privacy & Security, and keep a display awake and
-   unlocked.
+   Ensure `~/.local/bin` (or your `UV_TOOL_BIN_DIR`) is on `PATH` (run `uv tool update-shell` if `macos-e2e` is not found after install).
+2. **Run `macos-e2e doctor`**:
+   ```bash
+   macos-e2e doctor
+   ```
+   Use `macos-e2e doctor` (not bare `command -v cua-driver`) to check `cua-driver`, because `cua-driver` may live at `/Applications/CuaDriver.app/Contents/MacOS/cua-driver` or `~/.local/bin/cua-driver` even when omitted from `PATH`.
+3. **Fix only what `doctor` flags**:
+   - If `cua-driver` is missing: install from `https://cua.ai/docs/cua-driver/quickstart` and run `cua-driver permissions grant` once.
+   - If terminal permissions fail: enable **Accessibility** and **Screen Recording** for the terminal/IDE hosting the agent in System Settings → Privacy & Security.
+   - If `screen unlocked` fails: unlock the macOS session (AX trees and background input are refused while locked).
 
 ## Choose the right mode and layer
 
@@ -52,13 +49,16 @@ for a GUI claim, nor a GUI smoke pass hide bypassed subsystems.
 macos-e2e run .                 # scaffolds Tests/E2E if missing, then runs it
 ```
 
-It discovers the built `.app` (project root, `swift build` bin path, or
-`xcodebuild` build settings) and its bundle ID from `Info.plist`; an installed
-`/Applications/<Product>.app` is the last resort. Set `app_path`, `bundle_id`,
-or `"build": true` in `Tests/E2E/e2e.json` only when discovery is not enough.
-Then replace the placeholder identifiers in `Tests/E2E/test_app_smoke.py`. A
-missing baseline is created and reported as `baseline_created`; the next run
-must report `match`.
+It discovers a built `.app` bundle (project root, `swift build` output dir, or
+`xcodebuild` build settings) and reads its bundle ID from `Info.plist`; an
+installed `/Applications/<Product>.app` is the last resort. Note that a bare
+SwiftPM `executableTarget` emits a Mach-O binary rather than a `.app` bundle —
+package it into a `.app` first (see [references/app-integration-swift.md](references/app-integration-swift.md#4-packaging-a-swiftpm-executable-as-an-app)).
+Set `app_path`, `bundle_id`, or `"build": true` in `Tests/E2E/e2e.json` only
+when discovery is not enough, and pass `--e2e-root <tmp_dir>` via `conftest.py`
+or `launch_args` for stateful apps. Then replace the placeholder identifiers in
+`Tests/E2E/test_app_smoke.py`. A missing baseline is created and reported as
+`baseline_created`; the next run must report `match`.
 
 ## Quick action (no suite)
 

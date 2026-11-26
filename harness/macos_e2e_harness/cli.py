@@ -19,7 +19,7 @@ from .audit import audit_aggregate, audit_call
 from .cua import CuaDriver, find_binary
 from .errors import CaptureError
 from .scaffold import scaffold_e2e
-from .windows import capture_window, is_screen_locked, list_windows, main_window, window_by_id
+from .windows import capture_window, find_screencapture, is_screen_locked, list_windows, main_window, window_by_id
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -65,7 +65,8 @@ def doctor(args: argparse.Namespace) -> int:
     add("driver capture consent", True, "informational: window pixels come from screencapture, not the driver")
     add("accessibility (this process)", AS.AXIsProcessTrusted(), "needed for AX identifiers and text values")
     add("screen recording (this process)", bool(Quartz.CGPreflightScreenCaptureAccess()), "")
-    add("screencapture", bool(shutil.which("screencapture")), "window_id capture backend")
+    sc_bin = find_screencapture()
+    add("screencapture", bool(sc_bin), sc_bin or "missing /usr/sbin/screencapture")
 
     displays = Quartz.CGGetActiveDisplayList(16, None, None)
     awake = [not bool(Quartz.CGDisplayIsAsleep(d)) for d in (displays[1] or [])]
@@ -80,14 +81,21 @@ def doctor(args: argparse.Namespace) -> int:
     else:
         for name, ok, detail in checks:
             print(f"[{_ok(ok)}] {name:<32} {detail}")
-        failed = [c for c in checks if not c[1]]
+        failed_names = {name for name, ok, _ in checks if not ok}
         print()
-        if failed:
+        if failed_names:
             print("Failures to fix:")
-            print("  1. cua-driver / driver permissions: run `cua-driver permissions grant` once.")
-            print("  2. This terminal: System Settings > Privacy & Security > Accessibility and")
-            print("     Screen Recording, enable the app that hosts the agent (Ghostty/iTerm2/...).")
-            print("  3. Keep a display awake and unlocked; a locked Mac exposes no window buffers.")
+            hints: list[str] = []
+            if failed_names & {"cua-driver installed", "cua-driver daemon", "cua-driver socket", "accessibility (driver)"}:
+                hints.append("cua-driver / driver permissions: install from https://cua.ai/docs/cua-driver/quickstart and run `cua-driver permissions grant` once.")
+            if failed_names & {"accessibility (this process)", "screen recording (this process)"}:
+                hints.append("This terminal: System Settings > Privacy & Security > Accessibility and Screen Recording, enable the app hosting the agent.")
+            if "screencapture" in failed_names:
+                hints.append("screencapture: ensure /usr/sbin/screencapture is present and executable.")
+            if failed_names & {"display awake", "screen unlocked"}:
+                hints.append("Display / lock state: keep a display awake and unlock the macOS session (AX trees and background input are refused while locked).")
+            for idx, hint in enumerate(hints, 1):
+                print(f"  {idx}. {hint}")
         else:
             print("Harness ready. Next: macos-e2e run <project>   (scaffolds Tests/E2E if missing, then runs it)")
     return 0 if all(ok for _, ok, _ in checks) else 1

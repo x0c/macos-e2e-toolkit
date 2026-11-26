@@ -97,6 +97,7 @@ def e2e_config() -> dict:
 
 
 _GUARDED_CALLS = 0
+_DRIVER_EXECUTED = False
 
 
 @pytest.fixture(scope="session")
@@ -145,7 +146,8 @@ def app(e2e_config, recorder) -> AppLifecycle:
 def driver(app, e2e_config, recorder) -> SafeDriver:
     safe = SafeDriver(app, session=e2e_config.get("session", "macos-e2e"))
     yield safe
-    global _GUARDED_CALLS
+    global _GUARDED_CALLS, _DRIVER_EXECUTED
+    _DRIVER_EXECUTED = True
     _GUARDED_CALLS = len(safe.guard_evidence)
     recorder.add_step("guard_evidence", kind="evidence", calls=safe.guard_evidence)
     scale = None
@@ -180,6 +182,8 @@ def vision(app, recorder, e2e_config) -> Vision:
 
 
 def pytest_terminal_summary(terminalreporter) -> None:
+    if not _DRIVER_EXECUTED:
+        return
     terminalreporter.write_line(
         f"macos-e2e: guarded_calls={_GUARDED_CALLS}"
         + (" (observation-only run: no background action was verified)" if _GUARDED_CALLS == 0 else "")

@@ -224,3 +224,24 @@ def test_executable_sha256_fallback_without_cfbundleexecutable(tmp_path):
     bar_exe.write_bytes(bar_payload)
     bar_exe.chmod(0o755)
     assert _executable_sha256(bar_app) == hashlib.sha256(bar_payload).hexdigest()
+
+
+def test_find_screencapture_falls_back_when_usr_sbin_missing(monkeypatch):
+    from macos_e2e_harness.windows import find_screencapture
+
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    assert find_screencapture() == "/usr/sbin/screencapture"
+
+
+def test_terminal_summary_silent_when_driver_never_executed(monkeypatch):
+    import macos_e2e_harness.pytest_support as ps
+
+    lines: list[str] = []
+
+    class FakeReporter:
+        def write_line(self, text: str) -> None:
+            lines.append(text)
+
+    monkeypatch.setattr(ps, "_DRIVER_EXECUTED", False)
+    ps.pytest_terminal_summary(FakeReporter())
+    assert lines == []

@@ -199,12 +199,29 @@ def window_by_id(window_id: int) -> WindowInfo:
     raise WindowNotFound(f"window_id {window_id} is not known to WindowServer")
 
 
+def find_screencapture() -> str | None:
+    """Resolve macOS `screencapture`, falling back to /usr/sbin when PATH omits it."""
+    import os
+    import shutil
+
+    found = shutil.which("screencapture")
+    if found:
+        return found
+    fallback = Path("/usr/sbin/screencapture")
+    if fallback.is_file() and os.access(fallback, os.X_OK):
+        return str(fallback)
+    return None
+
+
 def capture_window(window_id: int, out_path: str | Path, timeout: float = 20.0) -> Image.Image:
     path = Path(out_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    binary = find_screencapture()
+    if not binary:
+        raise CaptureError("screencapture binary not found on PATH or at /usr/sbin/screencapture")
     try:
         proc = subprocess.run(
-            ["screencapture", "-x", "-o", "-l", str(window_id), str(path)],
+            [binary, "-x", "-o", "-l", str(window_id), str(path)],
             capture_output=True,
             text=True,
             timeout=timeout,

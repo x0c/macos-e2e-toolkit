@@ -41,13 +41,41 @@ enum E2ERuntime {
 }
 ```
 
-## 2. Present a background window without activation
+## 2. Present a single background window without activation
+
+On newer macOS versions, a SwiftUI `WindowGroup` may still spawn an extra default window alongside your AppKit E2E window, causing `main_window()` to pick the larger `WindowGroup` window instead. Avoid dual windows by suppressing the SwiftUI scene content under `E2ERuntime.isEnabled` (a 1×1 hidden placeholder below the harness's 80×60 window filter, or closing any non-E2E windows in `applicationDidFinishLaunching`):
+
+```swift
+@main
+struct MyApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
+    var body: some Scene {
+        WindowGroup {
+            if E2ERuntime.isEnabled {
+                Color.clear.frame(width: 1, height: 1)
+            } else {
+                RootContentView()
+            }
+        }
+    }
+}
+```
 
 In your `NSApplicationDelegate.applicationDidFinishLaunching`:
 
 ```swift
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var e2eWindow: NSWindow?
+    private static weak var e2eWindow: NSWindow?
+
+    static func flushE2ERedraw() {
+        DispatchQueue.main.async {
+            guard let window = e2eWindow else { return }
+            window.contentView?.needsDisplay = true
+            window.displayIfNeeded()
+            CATransaction.flush()
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard E2ERuntime.isEnabled else { return }
@@ -72,15 +100,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.orderBack(nil)
         window.displayIfNeeded()
         CATransaction.flush()
-        self.e2eWindow = window
+        Self.e2eWindow = window
     }
 }
 ```
 
+Trigger `AppDelegate.flushE2ERedraw()` inside SwiftUI `.onChange(of: ...)` whenever state changes so occluded background captures never read stale pixels.
+
 ## 3. Keep state isolated and AX semantics clean
 
-- **Data isolation**: Check `E2ERuntime.dataRootURL` *before* initializing your database, settings store, or restored workspace state, so E2E never reads or mutates user documents.
-- **Redraw after state changes**: When an occluded background window mutates state, trigger `window.displayIfNeeded()` and `CATransaction.flush()` so `screencapture -l` captures fresh pixels.
+- **Data isolation**: Check `E2ERuntime.dataRootURL` *before* initializing your database, settings store, or restored workspace state, so E2E never reads or mutates user documents. Pass `--e2e-root <tmp_dir>` from your `Tests/E2E/conftest.py` fixture or `e2e.json`.
 - **Real AX semantics**:
   - Add `.accessibilityIdentifier("module.component.action")` on interactive controls and asserted outputs.
   - Combine custom list rows into one actionable AX element:
@@ -101,3 +130,30 @@ HStack {
 ```
 
 - **Sync window title to active document**: Update `window.title` whenever the selected document/tab changes (even when `titleVisibility = .hidden`) so window-scoped automation and assistive tech know which document is open.
+
+## 4. Packaging a SwiftPM executable as an `.app`
+
+`macos-e2e` launches bundles via `open -g -n -a` and reads `Contents/Info.plist`. For pure SwiftPM (`Package.swift`) projects that emit a bare binary instead of an Xcode `.app`, add a tiny packaging script and invoke it before `macos-e2e run`:
+
+```bash
+#!/bin/bash
+set -euo pipefail
+APP_NAME="MyApp"
+BUNDLE_ID="com.example.MyApp"
+swift build
+BIN="$(swift build --show-bin-path)/$APP_NAME"
+APP_DIR="./$APP_NAME.app"
+rm -rf "$APP_DIR"
+mkdir -p "$APP_DIR/Contents/MacOS"
+cp "$BIN" "$APP_DIR/Contents/MacOS/$APP_NAME"
+cat > "$APP_DIR/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleExecutable</key><string>$APP_NAME</string>
+  <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+PLIST
+codesign --force --sign - "$APP_DIR"
+```

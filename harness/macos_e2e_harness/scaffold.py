@@ -79,8 +79,8 @@ def test_main_window_is_capturable(app, vision):
 
 def test_window_visual_matches_baseline(vision):
     shot = vision.capture("main-window")
-    result = vision.assert_visual("main-window", shot=shot, max_diff_ratio=0.002)
-    assert result.passed, f"visual regression: {result.paths}"
+    # Start max_diff_ratio at 0.0 and raise only with evidence (or mask dynamic regions).
+    vision.assert_visual("main-window", shot=shot, max_diff_ratio=0.0)
 
 
 @pytest.mark.skip(reason="uncomment and use the app's real accessibility identifiers")
