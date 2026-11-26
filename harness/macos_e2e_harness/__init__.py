@@ -6,7 +6,7 @@ Design contract:
   * Assertions are deterministic: accessibility state first, window pixels second.
   * Any operation that would need foreground activation fails closed.
 
-See ~/.macos-e2e-toolkit/SKILL.md for the operating procedure.
+See SKILL.md for the operating procedure.
 """
 
 from .errors import (

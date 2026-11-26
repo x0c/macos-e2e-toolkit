@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-HARNESS_DIR = Path.home() / ".macos-e2e-toolkit" / "harness"
+HARNESS_DIR = Path(__file__).resolve().parent.parent / "harness"
 if str(HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(HARNESS_DIR))
 
@@ -176,7 +176,7 @@ def test_ax_window_element_matches_by_geometry_without_axwindownumber(monkeypatc
         if el == "ROOT" and name == "AXWindows":
             return [w_main, w_settings]
         if el is w_main:
-            return {"AXWindowNumber": None, "AXPosition": ("pt", 100, 100), "AXSize": ("sz", 720, 520), "AXTitle": "NeatEditor"}.get(name)
+            return {"AXWindowNumber": None, "AXPosition": ("pt", 100, 100), "AXSize": ("sz", 720, 520), "AXTitle": "DemoEditor"}.get(name)
         if el is w_settings:
             return {"AXWindowNumber": None, "AXPosition": ("pt", 300, 200), "AXSize": ("sz", 480, 588), "AXTitle": "Settings"}.get(name)
         return None

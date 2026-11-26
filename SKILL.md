@@ -1,20 +1,37 @@
 ---
 name: macos-swift-e2e
-description: Test, audit, and regress macOS desktop apps in the background using cua-driver and macos-e2e without moving the cursor or changing the frontmost app, via AX actions, window-only capture, and pixel baselines. Use to write, run, or debug desktop E2E suites, reproduce UI bugs hands-off, verify UI/accessibility changes, or run background CUA app audits (桌面程序 E2E、给功能写 E2E、复现 UI bug、改完回归、CUA 应用审计); for a plain screenshot use macos-window-screenshot, and for generic non-test GUI operation use cua-driver.
+description: Test, audit, and regress macOS desktop apps in the background using cua-driver and macos-e2e without moving the cursor or changing the frontmost app, via AX actions, window-only capture, and pixel baselines. Use to write, run, or debug desktop E2E suites, reproduce UI bugs hands-off, verify UI/accessibility changes, or run background CUA app audits (桌面程序 E2E、给功能写 E2E、复现 UI bug、改完回归、CUA 应用审计); for generic non-test GUI operation use cua-driver.
 ---
 
 # macOS Desktop E2E & CUA Audit (background, focus-safe)
 
-The app launches behind whatever the owner is using, is driven through AX or
+The app launches behind whatever the user is using, is driven through AX or
 window-local pixels, and every call is bracketed by a cursor + frontmost-pid
 guard. A frontmost change always fails; cursor drift fails only for calls that
-can deliver pointer events (so the owner may keep using the mouse).
+can deliver pointer events (so the user may keep using the mouse).
 
-Harness: `~/Codes/macos-e2e-toolkit/harness` (symlinked at `~/.macos-e2e-toolkit`), venv `~/.macos-e2e-toolkit/.venv`.
-`macos-e2e` is on PATH (a symlink to the toolkit CLI); `cua-driver` too.
-Worked example: `~/Codes/macos-e2e-toolkit/selftest/example_test_smoke_flow.py`.
-Deep CUA audit reference (cost tables, `cua-call.sh`, `aggregate.py`):
-`~/.config/agentsync/docs/CUA_DRIVER_APP_AUDIT_GUIDE.md`.
+Official repository: `https://github.com/x0c/macos-e2e-toolkit`
+
+## First-run setup (if tools are missing)
+
+Before running any test or audit on a machine, verify both `macos-e2e` and
+`cua-driver` are available:
+
+```bash
+command -v macos-e2e && command -v cua-driver && macos-e2e doctor
+```
+
+1. **Install `macos-e2e` (if missing)** from the official repository:
+   ```bash
+   uv tool install git+https://github.com/x0c/macos-e2e-toolkit.git
+   # or: pipx install git+https://github.com/x0c/macos-e2e-toolkit.git
+   ```
+2. **Install `cua-driver` (if missing)**: follow the official quickstart at
+   `https://cua.ai/docs/cua-driver/quickstart`, then run `cua-driver permissions grant` once.
+3. **Grant macOS permissions** if `macos-e2e doctor` flags them: enable
+   **Accessibility** and **Screen Recording** for the terminal/IDE hosting the
+   agent in System Settings → Privacy & Security, and keep a display awake and
+   unlocked.
 
 ## Choose the right mode and layer
 
@@ -22,7 +39,7 @@ Deep CUA audit reference (cost tables, `cua-call.sh`, `aggregate.py`):
 |---|---|---|
 | Repeatable regression gate on one app | `macos-e2e run .` (pytest suite) | Isolated `--e2e-root`, `FocusGuard`, pixel baselines, `manifest.json` receipt |
 | Quick bug repro or post-fix check | `macos-e2e do ...` or short `SafeDriver` script | Zero suite setup; attaches to running app or launches background instance |
-| Exploratory UI / AX audit of live apps | Raw `cua-driver` background loop (read-only first) | Fast window classification, `run_script` AX sweeps, multi-app fan-out |
+| Exploratory UI / AX audit of live apps | `cua-driver` background loop + `macos-e2e audit-call` | Fast window classification, `run_script` AX sweeps, multi-app fan-out |
 
 Keep layer claims strict: desktop E2E proves window lifecycle, AX semantics,
 restart persistence, and rendered window pixels — not parser/model value-tree
@@ -36,32 +53,41 @@ macos-e2e run .                 # scaffolds Tests/E2E if missing, then runs it
 ```
 
 It discovers the built `.app` (project root, `swift build` bin path, or
-`xcodebuild` build settings) and its bundle id from Info.plist; an installed
-`/Applications/<Product>.app` is the last resort. set `app_path`,
-`bundle_id` or `"build": true` in `Tests/E2E/e2e.json` only when discovery is
-not enough. Then replace the placeholder identifiers in
-`Tests/E2E/test_app_smoke.py`. A missing baseline is created and reported as
-`baseline_created`; the next run must report `match`. Run
-`macos-e2e doctor` once if a permission or display problem is suspected.
+`xcodebuild` build settings) and its bundle ID from `Info.plist`; an installed
+`/Applications/<Product>.app` is the last resort. Set `app_path`, `bundle_id`,
+or `"build": true` in `Tests/E2E/e2e.json` only when discovery is not enough.
+Then replace the placeholder identifiers in `Tests/E2E/test_app_smoke.py`. A
+missing baseline is created and reported as `baseline_created`; the next run
+must report `match`.
 
 ## Quick action (no suite)
 
 ```bash
-macos-e2e do --app com.x0c.NeatMark --app-path /Applications/NeatMark.app --text --shot /tmp/x.png
-macos-e2e do --app NeatEditor --window-title "Settings" --labels --hotkey cmd+,
+macos-e2e do --app com.example.MyApp --app-path /Applications/MyApp.app --text --shot /tmp/x.png
+macos-e2e do --app MyApp --window-title "Settings" --labels --hotkey cmd+,
 macos-e2e do --pid 1234 --press "Hide Sidebar" --shot /tmp/after.png
-macos-e2e do --pid 1234 --menu "View/Zoom In" --key escape
+macos-e2e do --pid 1234 --menu "View>Zoom In" --key escape
 ```
 
-`do` attaches to a running instance (matching bundle ID, localized app name, or PID, optionally scoped by `--window-id` or `--window-title`) or launches one in the background, performs an action (`--press`, `--hotkey`, `--key`, or `--menu`), prints the window's AX text (or `--labels` when inspecting icon/title fallbacks) and captures the window. Even if screenshot capture fails, `--text`/`--labels` output is still returned cleanly with `shot_error`. A launched instance is stopped on exit; a pre-existing one is left alone.
+`do` attaches to a running instance (matching bundle ID, localized app name, or
+PID, optionally scoped by `--window-id` or `--window-title`) or launches one in
+the background, performs an action (`--press`, `--hotkey`, `--key`, or
+`--menu`), prints the window's AX text (or `--labels` when inspecting
+icon/title fallbacks), and captures the window. Even if screenshot capture
+fails, `--text`/`--labels` output is still returned cleanly with `shot_error`.
+A launched instance is stopped on exit; a pre-existing one is left alone.
 
 ```python
 from macos_e2e_harness.app_lifecycle import AppLifecycle
 from macos_e2e_harness.safe_driver import SafeDriver
-app = AppLifecycle(app_path="/Applications/NeatEditor.app", bundle_id="com.x0c.NeatEditor")
-app.launch(); driver = SafeDriver(app, session="repro-1")
-driver.hotkey(["cmd", "f"]); app.capture("/tmp/after.png")
-print(driver.text()); app.stop()
+
+app = AppLifecycle(app_path="/Applications/MyApp.app", bundle_id="com.example.MyApp")
+app.launch()
+driver = SafeDriver(app, session="repro-1")
+driver.hotkey(["cmd", "f"])
+app.capture("/tmp/after.png")
+print(driver.text())
+app.stop()
 ```
 
 ## Red lines
@@ -75,7 +101,7 @@ print(driver.text()); app.stop()
    `MACOS_E2E_UNSAFE=1`. One suite per bundle at a time: a second run fails
    fast with a lock error rather than corrupting the first.
 2. Never activate the app under test. Launch only with `open -g -n -a`.
-   Under `cua-driver 0.56.4`, background `press_key` (nav keys, `f1`-`f12`, or
+   Under `cua-driver 0.56+`, background `press_key` (nav keys, `f1`-`f12`, or
    single printable ASCII), `hotkey`, `invoke_menu` (`path`), `scroll`, and
    `run_steps` are qualified and permitted with exact `pid`/`window_id`,
    `delivery_mode="background"`, and full cursor/frontmost guards. `bring_to_front`,
@@ -93,6 +119,9 @@ print(driver.text()); app.stop()
 
 ## App-side contract (do this while writing the feature)
 
+See [references/app-integration-swift.md](references/app-integration-swift.md)
+for a copy-pasteable Swift/AppKit implementation.
+
 1. `.accessibilityIdentifier("module.component.action")` on every interactive
    view and every value a test asserts.
 2. Under `--e2e-testing` (injected by the harness): disable animations; accept
@@ -103,23 +132,22 @@ print(driver.text()); app.stop()
    background `open -g` produces no layer-0 window (`WindowNotFound`): own an
    AppKit `NSWindow` + `NSHostingView`, call `orderBack(nil)` (behind
    everything, still on the current Space) then `displayIfNeeded()`. When the
-   view installs its own toolbar or titlebar accessories, the window needs
-   `.fullSizeContentView`; without it the content starts below the
-   titlebar+toolbar height and leaves an empty band (verified on NeatEditor).
+   view installs its own toolbar or titlebar accessories, include
+   `.fullSizeContentView`; without it content starts below the titlebar+toolbar
+   height and leaves an empty band.
 4. Fix geometry: `.windowResizability(.contentSize)` or explicit min/max
    content size, so a run cannot fit the window to content.
-5. Never ship e2e knobs or e2e defaults on production paths.
+5. Never ship E2E knobs or E2E defaults on production paths.
 6. Accept a data-root override (`--e2e-root` / `--e2e-data-root`) before the
-   store is built, so a run never reads or writes the owner's documents. The
-   override must also cover the workspace state that gets restored on launch
-   (last document, sidebar visibility, theme), or a full-window baseline is
-   nondeterministic. If the app has no such override, mask the restored regions
-   or compare chrome only, and say so.
+   store is built, so a run never reads or writes user documents. The override
+   must also cover restored workspace state (last document, sidebar visibility,
+   theme), or a full-window baseline is nondeterministic. If the app has no such
+   override, mask the restored regions or compare chrome only, and say so.
 7. Make appearance deterministic **and** selectable in `--e2e-testing`: default
-   to `NSAppearance(named: .aqua)` so owner theme switches never flip light
-   baselines (measured 0.99 diff), but accept an override (e.g.
-   `--e2e-appearance dark|light`) whenever dark-mode rendering is tested — and
-   assert rendered pixel luminance/mean rather than trusting the launch flag.
+   to `NSAppearance(named: .aqua)` so host theme switches never flip light
+   baselines, but accept an override (e.g. `--e2e-appearance dark|light`)
+   whenever dark-mode rendering is tested — and assert rendered pixel
+   luminance/mean rather than trusting the launch flag.
 8. Expose real AX semantics, not just identifiers: every interactive control
    and list row needs both a readable label and a real action (`AXPress`/select),
    selection state must be readable via `AXSelected`/`AXValue` (not pixel
@@ -139,57 +167,37 @@ Notes that prevent dead ends:
 
 - `press` resolves identifier → AX element → driver `element_token` by role +
   frame (2 pt). A role mismatch retries without the role filter and only
-  accepts a unique match, so `press(label="alpha.md")` works for row views;
-  ambiguous labels raise with the candidate roles instead of guessing. Driver snapshots omit static text from the structured
-  `elements` array, so read values with `driver.value()` / `driver.text()`;
-  `snapshot()["tree_markdown"]` does include text and values.
-- System apps have identifiers but not the ones you expect (Calculator's buttons
-  are `Six`, `Multiply`, `Equals`); prefer `driver.press(label="6")` there.
+  accepts a unique match; ambiguous labels raise with candidate roles instead of
+  guessing. Driver snapshots omit static text from the structured `elements`
+  array, so read values with `driver.value()` / `driver.text()`;
+  `snapshot()["tree_markdown"]` includes text and values.
 - `pixel_click` takes window-local screenshot pixels, forces background
   delivery, rejects points outside the window, and is only for Canvas/custom
   surfaces with coordinates from `locate_template` or an AX frame.
-- Driver sessions are unique per run and a dead session is restarted
-  automatically; `E2E_SESSION` only overrides the label.
 - `AXApp.window_element()` matches an explicit `window_id` via `AXWindowNumber`,
   then CoreGraphics frame geometry (within 4 pt) and `AXTitle` fallback; if no
   candidate matches, it raises `ElementNotFound` instead of silently picking
   another window. Use `driver.switch_window(...)` / `driver.reset_window()` to
   move between Settings/auxiliary windows and the main window cleanly.
-- `driver.text()` now covers `AXHeading` and falls back from empty `AXValue` to
-  `AXTitle` / `AXDescription` (`include_labels=True`), and `driver.labels()`
-  collects non-empty labels/descriptions directly.
-- `invoke_menu(path)` uses the CUA `0.56.4` schema key `path` (`["View", "Zoom In"]`)
+- `invoke_menu(path)` uses the CUA `0.56+` schema key `path` (`["View", "Zoom In"]`)
   with explicit `pid`, `window_id`, and `delivery_mode="background"` (legacy
   `menu_path` is rejected). Background `hotkey` / `invoke_menu` resolve
   menu-backed actions through `accessibility`; non-menu `press_key` and `scroll`
   use `synthetic_events`. A non-key background window may ignore keys such as
-  `Escape` if no responder holds focus—verify state via AX and use an explicit
+  `Escape` if no responder holds focus — verify state via AX and use an explicit
   button/close action when needed.
-- `launch()` waits for the window to expose an AX tree, not just a
-  WindowServer surface; a freshly rebuilt app otherwise looks ready while its
-  SwiftUI tree is still empty and tests fail on `ElementNotFound`.
-- `AppLifecycle.launch()` binds the pid that appeared because of this launch
-  (never a pre-existing instance) and waits for the window bounds to settle.
-  Use `app.attach(pid=..., app=..., window_id=...)` to bind a running instance
-  by PID, bundle ID, or localized app name.
+- `launch()` waits for the window to expose an AX tree, not just a WindowServer
+  surface, and binds only the newly spawned PID (never a pre-existing instance).
 
 ## Green means two things
 
 `./Tests/E2E/run_e2e.sh` exits 0, **and**
 `Tests/E2E/artifacts/<run>/manifest.json` (also `latest`) shows the launch
-context, guard mode, `guarded_calls`/`observation_only`, Retina scale,
-`occlusion_ratio` per capture (1.0 = fully covered and
-still captured from the window buffer), per-call guard evidence, and per-step
-`actual.png`/`baseline.png`/`diff.png` with `diff_ratio`, `ssim`, `bbox_px`.
-Read the manifest and the images once: truncated SwiftUI text, contrast
-failures, blank Metal/Charts surfaces and misplaced controls still pass pixels.
-
-The pytest report header reflects `E2E_APP_PATH` directly when set, and
-`manifest.json` records both `launch` identity and `executable_sha256` (falling
-back from `CFBundleExecutable` in `Info.plist` to `Contents/MacOS/<app_stem>`
-or the sole executable binary when `CFBundleExecutable` is omitted). When a
-custom project fixture copies or re-signs an app outside `E2E_APP_PATH`, still
-record both the source bundle path and source executable SHA-256 before cleanup.
+context, `executable_sha256`, guard mode, `guarded_calls`/`observation_only`,
+Retina scale, `occlusion_ratio` per capture, per-call guard evidence, and
+per-step `actual.png`/`baseline.png`/`diff.png` with `diff_ratio`, `ssim`, and
+`bbox_px`. Read the manifest and images once: truncated SwiftUI text, contrast
+failures, blank Metal/Charts surfaces, and misplaced controls still pass pixels.
 
 Baselines: inspect a freshly created one before trusting it. Refreeze with
 `E2E_UPDATE_BASELINES=1 ./Tests/E2E/run_e2e.sh`. Start `max_diff_ratio` at 0.0
@@ -222,9 +230,8 @@ Assert state first, pixels second. `E2E_EXTRA_ARGS` appends launch arguments.
 
 ## Live-app & CUA audit metacognition
 
-When auditing or testing live apps directly with `cua-driver` (full cost table
-and `cua-call.sh`/`aggregate.py` scripts in
-`~/.config/agentsync/docs/CUA_DRIVER_APP_AUDIT_GUIDE.md`):
+For full cost tables, failure maps, and multi-agent fan-out procedures, read
+[references/cua-audit-guide.md](references/cua-audit-guide.md).
 
 - **Classify the window in 2 calls first** (`list_windows` + `get_window_state`):
   distinguish (1) current-Space on-screen (read + background input), (2) other
@@ -264,80 +271,47 @@ and `cua-call.sh`/`aggregate.py` scripts in
 - **Parallel fan-out**: At most **1 agent per app** (background pixel clicks
   make a window AppKit-key for that process), **1 construct per worker** (never
   multi-test mega-dispatches), 3–4 workers practical cap on 16 GB, cap calls
-  per worker (~25), check model quota first, and persist raw JSON + `metrics.tsv`
-  per call so interrupted workers still leave verifiable evidence.
+  per worker (~25), check model quota first, and instrument calls with
+  `macos-e2e audit-call` / `macos-e2e audit-aggregate` so interrupted workers
+  still leave verifiable evidence.
 
 ## Failure playbook
 
 | Symptom | Cause / fix |
 |---|---|
-| `FocusViolation: cursor moved` | Only `all` mode fails this; in `auto` it means a pointer call (`pixel_click`, `scroll`, or pointer `run_steps`) moved the pointer. Use `all` for strict idle drift checks; never switch modes inside a test |
-| `FocusViolation` on launch | The app activated itself: present with `orderBack(nil)`, never `NSApp.activate` |
-| `ScreenLocked` | Session locked preflight (`CGSessionCopyCurrentDictionary` or `degraded_reason=screen_locked`): unlock session; teardown catches `CaptureError` so real test errors are not masked |
+| `FocusViolation: cursor moved` | Only `all` mode fails this; in `auto` it means a pointer call (`pixel_click`, `scroll`, or pointer `run_steps`) moved the pointer. Never switch modes inside a test |
+| `FocusViolation` on launch | App activated itself: present with `orderBack(nil)`, never `NSApp.activate` |
+| `ScreenLocked` | Session locked preflight (`CGSessionCopyCurrentDictionary` or `degraded_reason=screen_locked`): unlock session; teardown catches `CaptureError` so real errors are not masked |
 | `OffSpaceError` | `off_space_or_ax_unresolved`: target window is on another Space; keep test windows on the active Space |
-| Stale daemon / missing socket | `ensure_daemon()` now checks socket health, cleans orphaned `cua-driver serve` processes, and retries read-only queries once |
+| Stale daemon / missing socket | `ensure_daemon()` checks socket health, cleans orphaned `cua-driver serve` processes, and retries read-only queries once |
 | Snapshot timeout truncation | `snapshot()` automatically retries once with `timeout_ms=5000` when `truncation_reason` is `timeout` or `app_lookup_timeout` |
-| `WindowNotFound` / empty `AXWindows` | `WindowGroup` deferred until activation. Present an AppKit window in e2e mode |
-| `ElementNotFound` | Wrong identifier, no AXPress, or the app is still launching: retry with `timeout=`. An ambiguous label names the candidate roles — pass `role=` |
+| `WindowNotFound` / empty `AXWindows` | `WindowGroup` deferred until activation. Present an AppKit window in E2E mode (see [references/app-integration-swift.md](references/app-integration-swift.md)) |
+| `ElementNotFound` | Wrong identifier, no AXPress, or app still launching: retry with `timeout=`. An ambiguous label names candidate roles — pass `role=` |
 | `WindowMinimized` | Minimized or off-Space; leave the window on the current Space. Never unminimize or raise it |
 | Black or stale capture | Locked Mac or asleep display: `caffeinate -u -t 5`, keep a display awake |
 | Baseline size mismatch | Geometry changed: `app.stabilize()` after launch, then refreeze |
 | Pixel test flips only sometimes | Dynamic region unmasked, animation not disabled, or no redraw hook |
 | `macos-e2e doctor` failures | Grant the hosting terminal Accessibility + Screen Recording; keep a display awake |
-| `px_capture_unavailable` / `direct_capture_consent_required` | `permissions status` ✅ does not probe direct-capture consent; verify with `cua-driver test --json` or ask the owner to run `cua-driver permissions grant`, or use `screencapture -l` via `macos-window-screenshot` |
+| `px_capture_unavailable` / `direct_capture_consent_required` | `permissions status` ✅ does not probe direct-capture consent; verify with `cua-driver test --json`, ask the user to run `cua-driver permissions grant`, or use `macos-e2e capture` (`screencapture -l`) |
 | `query:"AXMenu"` shows wrong app's menus | `get_window_state` reads the *frontmost* app's menu bar; use `invoke_menu(path=[...])` instead |
 
-## Scope
+## Scope & limits (report, do not improvise)
 
-- Works (qualified on `cua-driver 0.56.4`, macOS 27.3): background launch, AX
-  read (`text()` label fallback + `labels()`) + AXPress + value/`type_text`,
+- **Works** (qualified on `cua-driver 0.56+`): background launch, AX read
+  (`text()` label fallback + `labels()`) + AXPress + value/`type_text`,
   background `hotkey`, `invoke_menu` (`path`), `press_key` (nav keys, F1-F12,
   single printable ASCII), `scroll`, `run_steps`, secondary-window switching,
-  window-only capture, pixel baselines, template matching.
-- Needs an app hook: background window presentation, accessibility identifiers,
-  isolated data root, disabled animations, a non-panel way to open documents.
-- Outside background allowlist / scope: `bring_to_front`, foreground delivery,
-  desktop-scope targets, dangerous/system hotkeys (`cmd+q`, `cmd+tab`, `cmd+h`,
-  `cmd+m`, `cmd+space`, `ctrl+space`, `cmd+option+esc`, `cmd+ctrl+q`,
-  `ctrl+arrows`, `cmd+shift+g`), `drag`/`right_drag`/`right_click`/`clipboard_write`.
-  Minimized/off-Space targets, locked sessions, TCC prompts, iOS, desktop
-  capture, and key-window caret rasterization are also outside this workflow;
-  retain exact failure evidence rather than improvising a foreground fallback.
+  window-only capture, pixel baselines, template matching, `audit-call` /
+  `audit-aggregate`.
+- **Outside background allowlist / scope**: `bring_to_front`, foreground
+  delivery, desktop-scope targets, dangerous/system hotkeys, `drag`/`right_drag`/
+  `right_click`/`clipboard_write`, minimized/off-Space targets, locked sessions,
+  TCC prompts, iOS, desktop capture, and key-window caret rasterization.
+- Separate harness-policy refusals (`ActionRefused`) from OS/driver refusals
+  (`ScreenLocked`, `OffSpaceError`, `CuaError`) and product assertions. Never
+  weaken guards, add a foreground fallback, or spin up a macOS VM as a routine
+  workaround for wrapper restrictions.
 - A run with `guarded_calls=0` is observation-only: it proves rendering, not
-  background interaction. Say which one you have.
-
-## Qualify the route before changing the environment
-
-1. Keep driver policy and capability clear using `cua-driver describe` and
-   harness qualification results (`~/.macos-e2e-toolkit/selftest/test_harness_hardening.py`).
-   Always separate harness-policy refusals (`ActionRefused`) from driver/OS
-   refusals (`ScreenLocked`, `OffSpaceError`, `CuaError`) and product assertions.
-2. Use permitted background routes with the existing cursor/frontmost guards,
-   exact `pid`/`window_id` and fresh target state. Verify selection, file bytes
-   and window pixels as the contract requires. AX text insertion does not prove
-   native typing; an `accessibility`-routed `invoke_menu` or menu-backed `hotkey`
-   does not prove raw keyboard shortcut routing; geometry or a non-key capture
-   without a caret does not prove key-window caret pixels.
-3. Never bypass wrapper allowlists or guards through raw shell calls, never
-   silently activate the app, and never install a hypervisor or download an OS
-   image as routine CUA preparation. See the shared [capability and environment boundary](~/.config/agentsync/docs/MACOS_APP_DEVELOPMENT_GUIDE.md#cua-capability-versus-harness-policy-owner-correction-2026-11-17).
-
-## Limits (report, do not improvise)
-
-- A verified requirement for active/key-window input, system-wide shortcuts or
-  IME candidate UI needs a separately appropriate GUI environment and scoped
-  authorization. An existing suitable session may suffice; a new macOS VM is
-  not the default remedy for wrapper restrictions or an untested route.
-- cua-driver must start from the agent's terminal so it inherits that
-  terminal's TCC grants. Capture does not use the driver: `screencapture -l`
-  runs with the terminal's Screen Recording grant, so the driver's own
-  ScreenCaptureKit consent is irrelevant.
-- Do not weaken the guard, add a foreground fallback, or edit the harness to
-  make a test pass.
-- Two suites on the same bundle collide (shared windows, defaults, data root) —
-  the per-bundle lock refuses the second one.
-- Pixel baselines are only as deterministic as the app's restored state and
-  appearance. Either isolate both in `--e2e-testing` or mask what the app
-  restores; never raise `max_diff_ratio` to hide it.
-
-Master copy is this file; `~/.agents/skills/macos-swift-e2e/SKILL.md` symlinks to it.
+  background interaction. Report which one you have.
+- Two suites on the same bundle collide — the per-bundle lock refuses the second
+  one.

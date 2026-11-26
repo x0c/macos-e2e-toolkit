@@ -2,9 +2,6 @@
 
 A project only needs `Tests/E2E/conftest.py` containing:
 
-    import sys, pathlib
-    toolkit = pathlib.Path.home() / ".macos-e2e-toolkit"
-    sys.path.insert(0, str(toolkit / "harness"))
     pytest_plugins = ["macos_e2e_harness.pytest_support"]
 
 and `Tests/E2E/e2e.json` describing the app.

@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "macos-e2e-harness"
+version = "0.2.0"
+description = "Background, focus-safe E2E testing harness and CUA audit toolkit for macOS desktop apps"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+  "pyobjc-core",
+  "pyobjc-framework-Cocoa",
+  "pyobjc-framework-Quartz",
+  "pyobjc-framework-ApplicationServices",
+  "pytest",
+  "opencv-python-headless",
+  "pillow",
+  "numpy",
+  "pixelmatch",
+]
+
+[project.urls]
+Homepage = "https://github.com/x0c/macos-e2e-toolkit"
+Repository = "https://github.com/x0c/macos-e2e-toolkit"
+Issues = "https://github.com/x0c/macos-e2e-toolkit/issues"
+
+[project.scripts]
+macos-e2e = "macos_e2e_harness.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["harness"]
+include = ["macos_e2e_harness*"]

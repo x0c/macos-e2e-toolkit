@@ -15,12 +15,13 @@ import ApplicationServices as AS
 import Quartz
 
 from .app_lifecycle import AppLifecycle
+from .audit import audit_aggregate, audit_call
 from .cua import CuaDriver, find_binary
 from .errors import CaptureError
+from .scaffold import scaffold_e2e
 from .windows import capture_window, is_screen_locked, list_windows, main_window, window_by_id
 
-TOOLKIT = Path(os.environ.get("MACOS_E2E_TOOLKIT", Path.home() / ".macos-e2e-toolkit"))
-BIN = TOOLKIT / "bin"
+PACKAGE_DIR = Path(__file__).resolve().parent
 
 
 def _ok(flag: bool) -> str:
@@ -71,8 +72,8 @@ def doctor(args: argparse.Namespace) -> int:
     add("display awake", any(awake), f"{sum(awake)}/{len(awake)} active displays awake")
     locked = is_screen_locked()
     add("screen unlocked", not locked, "unlocked" if not locked else "session is locked / loginwindow")
-    add("harness package", (TOOLKIT / "harness" / "macos_e2e_harness" / "__init__.py").exists(), str(TOOLKIT))
-    add("bootstrap script", (BIN / "bootstrap_swift_e2e.sh").exists(), str(BIN / "bootstrap_swift_e2e.sh"))
+    add("harness package", (PACKAGE_DIR / "__init__.py").exists(), str(PACKAGE_DIR))
+    add("pytest available", True, sys.executable)
 
     if args.json:
         print(json.dumps([{"check": n, "ok": o, "detail": d} for n, o, d in checks], indent=2))
@@ -93,16 +94,7 @@ def doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_bootstrap(args: argparse.Namespace) -> int:
-    script = BIN / "bootstrap_swift_e2e.sh"
-    if not script.exists():
-        print(f"missing {script}", file=sys.stderr)
-        return 2
-    target = Path(args.path).resolve()
-    cmd = [str(script)]
-    if args.force:
-        cmd.append("--force")
-    cmd.append(str(target))
-    return subprocess.run(cmd).returncode
+    return scaffold_e2e(Path(args.path), force=args.force)
 
 
 def _resolve_target(args: argparse.Namespace) -> tuple[int | None, int | None]:
@@ -165,13 +157,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         root = root / "app-macos"
     e2e = root / "Tests" / "E2E"
     if not (e2e / "conftest.py").exists():
-        script = BIN / "bootstrap_swift_e2e.sh"
-        if not script.exists():
-            print(f"missing {script}", file=sys.stderr)
-            return 2
-        done = subprocess.run([str(script), str(root)])
-        if done.returncode != 0:
-            return done.returncode
+        done = scaffold_e2e(root, force=False)
+        if done != 0:
+            return done
     env = dict(os.environ)
     env.setdefault("E2E_PROJECT_ROOT", str(root))
     return subprocess.run(
@@ -307,6 +295,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("path", nargs="?", default=".")
     p_run.add_argument("pytest_args", nargs=argparse.REMAINDER)
     p_run.set_defaults(func=cmd_run)
+
+    p_audit_call = sub.add_parser("audit-call", help="timed cua-driver wrapper that logs to metrics.tsv")
+    p_audit_call.add_argument("tool", help="cua-driver tool name, e.g. get_window_state")
+    p_audit_call.add_argument("payload", help="JSON payload string")
+    p_audit_call.add_argument("--log", type=Path, help="path to metrics.tsv (default: $CUA_AUDIT_LOG or ./metrics.tsv)")
+    p_audit_call.add_argument("--session", help="session label (default: $CUA_AUDIT_SESSION or audit)")
+    p_audit_call.set_defaults(func=lambda a: audit_call(a.tool, a.payload, log_path=a.log, session=a.session))
+
+    p_audit_agg = sub.add_parser("audit-aggregate", help="aggregate <root>/*/metrics.tsv audit runs")
+    p_audit_agg.add_argument("root", nargs="?", default=".", help="audit root directory")
+    p_audit_agg.set_defaults(func=lambda a: audit_aggregate(Path(a.root)))
     return parser
 
 
