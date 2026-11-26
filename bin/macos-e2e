@@ -1,0 +1,2 @@
+#!/bin/bash
+exec "${MACOS_E2E_TOOLKIT:-$HOME/.macos-e2e-toolkit}/.venv/bin/python" -m macos_e2e_harness.cli "$@"

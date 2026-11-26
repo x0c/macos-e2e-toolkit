@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "macos-e2e-harness"
+version = "0.1.0"
+description = "Window-scoped, cursor-safe E2E harness for local macOS Swift apps"
+requires-python = ">=3.11"
+dependencies = [
+  "pyobjc-core",
+  "pyobjc-framework-Cocoa",
+  "pyobjc-framework-Quartz",
+  "pyobjc-framework-ApplicationServices",
+  "pytest",
+  "opencv-python-headless",
+  "pillow",
+  "numpy",
+  "pixelmatch",
+]
+
+[project.scripts]
+macos-e2e = "macos_e2e_harness.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["macos_e2e_harness*"]

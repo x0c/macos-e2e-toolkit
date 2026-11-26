@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "run_id": "20261115T171539",
+  "status": "completed",
+  "toolkit": "macos-e2e-toolkit",
+  "context": {
+    "project": "/private/tmp/swift_e2e_smoke",
+    "app_path": "/tmp/swift_e2e_smoke/Smoke.app",
+    "bundle_id": "com.local.macose2e.smoke",
+    "window_size": [
+      720,
+      512
+    ],
+    "launch_args": [
+      "--e2e-window-size",
+      "720x480"
+    ],
+    "guard_mode": "all",
+    "launch": {
+      "pid": 15251,
+      "bundle_id": "com.local.macose2e.smoke",
+      "app_path": "/private/tmp/swift_e2e_smoke/Smoke.app",
+      "launch_args": [
+        "--e2e-testing",
+        "--e2e-window-size",
+        "720x480"
+      ],
+      "window": {
+        "window_id": 6577,
+        "pid": 15251,
+        "title": "E2E Smoke",
+        "x": 60.0,
+        "y": 668.0,
+        "width": 720.0,
+        "height": 512.0,
+        "layer": 0,
+        "is_on_screen": true,
+        "alpha": 1.0
+      },
+      "focus_before": {
+        "cursor": [
+          1941.5,
+          1561.4
+        ],
+        "frontmost_pid": 89720,
+        "frontmost_name": "Google Chrome"
+      },
+      "focus_after": {
+        "cursor": [
+          1941.5,
+          1561.4
+        ],
+        "frontmost_pid": 89720,
+        "frontmost_name": "Google Chrome"
+      }
+    },
+    "scale": [
+      2.0,
+      2.0
+    ]
+  },
+  "steps": [
+    {
+      "name": "locate:canvas",
+      "at": "2026-11-15T17:15:42",
+      "kind": "template_match",
+      "match": {
+        "name": "canvas",
+        "score": 1.0,
+        "bbox_px": [
+          400,
+          479,
+          640,
+          400
+        ],
+        "center_px": [
+          720.0,
+          679.0
+        ],
+        "center_window_point": [
+          360.0,
+          339.5
+        ],
+        "center_screen_point": [
+          420.0,
+          1007.5
+        ],
+        "matched_scale": 1.0
+      },
+      "threshold": 0.9,
+      "screenshot": "/private/tmp/swift_e2e_smoke/Tests/E2E/artifacts/20261115T171539/canvas/actual.png"
+    },
+    {
+      "name": "after-increment",
+      "at": "2026-11-15T17:15:43",
+      "kind": "visual",
+      "status": "match",
+      "note": null,
+      "metrics": {
+        "diff_ratio": 0.0,
+        "max_diff_ratio": 0.0,
+        "diff_pixels": 0,
+        "total_pixels": 1474560,
+        "ssim": 1.0,
+        "bbox_px": null,
+        "scale": [
+          2.0,
+          2.0
+        ],
+        "window": {
+          "window_id": 6577,
+          "pid": 15251,
+          "title": "E2E Smoke",
+          "x": 60.0,
+          "y": 668.0,
+          "width": 720.0,
+          "height": 512.0,
+          "layer": 0,
+          "is_on_screen": true,
+          "alpha": 1.0
+        }
+      },
+      "paths": {
+        "actual": "/private/tmp/swift_e2e_smoke/Tests/E2E/artifacts/20261115T171539/after-increment/actual.png",
+        "baseline": "/private/tmp/swift_e2e_smoke/Tests/E2E/baselines/after-increment.png",
+        "diff": "/private/tmp/swift_e2e_smoke/Tests/E2E/artifacts/20261115T171539/after-increment/diff.png",
+        "mask": "/private/tmp/swift_e2e_smoke/Tests/E2E/artifacts/20261115T171539/after-increment/mask.png"
+      }
+    },
+    {
+      "name": "guard_evidence",
+      "at": "2026-11-15T17:15:43",
+      "kind": "evidence",
+      "calls": [
+        {
+          "tool": "get_window_state",
+          "before": {
+            "cursor": [
+              1941.5,
+              1561.4
+            ],
+            "frontmost_pid": 89720,
+            "frontmost_name": "Google Chrome"
+          },
+          "after": {
+            "cursor": [
+              1941.5,
+              1561.4
+            ],
+            "frontmost_pid": 89720,
+            "frontmost_name": "Google Chrome"
+          }
+        },
+        {
+          "tool": "click",
+          "before": {
+            "cursor": [
+              1941.5,
+              1561.4
+            ],
+            "frontmost_pid": 89720,
+            "frontmost_name": "Google Chrome"
+          },
+          "after": {
+            "cursor": [
+              1941.5,
+              1561.4
+            ],
+            "frontmost_pid": 89720,
+            "frontmost_name": "Google Chrome"
+          }
+        }
+      ]
+    }
+  ]
+}
