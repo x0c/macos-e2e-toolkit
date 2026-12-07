@@ -1,6 +1,6 @@
 ---
 name: macos-swift-e2e
-description: Test, audit, and regress macOS desktop apps in the background using cua-driver and macos-e2e without moving the cursor or changing the frontmost app, via AX actions, window-only capture, and pixel baselines. Use to write, run, or debug desktop E2E suites, reproduce UI bugs hands-off, verify UI/accessibility changes, or run background CUA app audits (桌面程序 E2E、给功能写 E2E、复现 UI bug、改完回归、CUA 应用审计); for generic non-test GUI operation use cua-driver.
+description: "Test, audit, and regress macOS desktop apps in the background without moving the cursor, stealing keyboard focus, or changing the frontmost app. Use to write, run, or debug desktop E2E suites, reproduce UI bugs hands-off, verify UI or accessibility changes, or run background app audits (桌面程序 E2E、给功能写 E2E、复现 UI bug、改完回归、CUA 应用审计). Not for generic non-test GUI operation (→ cua-driver) or web pages (→ agent-browser / agent-browser-e2e)."
 ---
 
 # macOS Desktop E2E & CUA Audit (background, focus-safe)
