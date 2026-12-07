@@ -150,6 +150,6 @@ SwiftUI 的 `WindowGroup` 在后台启动（`open -g`）时默认不会创建窗
 | **[subswap](https://github.com/x0c/subswap)** | 查看剩余额度并在不退登的前提下切换 Claude Code、Codex、Cursor、Kimi Code 与 OpenCode 账号。 |
 | **[agentsync](https://github.com/x0c/agentsync)** | 从单一本地真源同步各编程助手的 `AGENTS.md`、`CLAUDE.md`、skills 与 MCP 配置。 |
 | **[agent-doc-skills](https://github.com/x0c/agent-doc-skills)** | 可导航的项目知识库技能集（`doc-init`、`doc-update`、`doc-compact`），避免 Agent 每次会话重新摸索仓库。 |
-| **[sesskit](https://github.com/x0c/sesskit)** | 解析并导出 Claude Code、Codex、OpenCode、Cursor、Pi 与 Antigravity 的本地会话记录。 |
+| **[seshkit](https://github.com/x0c/seshkit)** | 解析并导出 Claude Code、Codex、OpenCode、Cursor、Pi 与 Antigravity 的本地会话记录。 |
 
 [MIT License](LICENSE)
