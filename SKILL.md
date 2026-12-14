@@ -158,7 +158,7 @@ for a copy-pasteable Swift/AppKit implementation.
 
 | Object | Verified surface |
 |---|---|
-| `app` | `.pid`, `.window` (`window_id`, `width`, `height`, `x`, `y`, `title`, `is_on_screen`), `.capture(path)`, `.stabilize()`, `.attach(pid=None, app=None, window_id=None)`, `.windows()`, `.select_window(...)`, `.reset_window()`, `.set_window_frame(w,h)` |
+| `app` | `.pid`, `.window` (`window_id`, `width`, `height`, `x`, `y`, `title`, `is_on_screen`), `.capture(path)`, `.stabilize()`, `.relaunch(extra_args=None, settle=None)`, `.launched_pids`, `.relaunch_count`, `.attach(pid=None, app=None, window_id=None)`, `.windows()`, `.select_window(...)`, `.reset_window()`, `.set_window_frame(w,h)` |
 | `driver` | `.press(id=None, role="AXButton", label=None)`, `.locate(id=None, role=, label=)`, `.assert_value(id, equals=/contains=, timeout=5)`, `.wait_value(...)`, `.value(id)`, `.text(role=None, include_labels=True)`, `.labels(role=None)`, `.values(role)`, `.has_label(label)`, `.has_text(s)`, `.pixel_click(x_px, y_px)`, `.press_key(key, modifiers=None)`, `.hotkey(keys)`, `.invoke_menu(path)`, `.scroll(direction, amount=3, ...)`, `.run_steps(steps)`, `.switch_window(...)`, `.reset_window()`, `.type_text`, `.set_value`, `.verify_state(expect)`, `.snapshot()`, `.ax().find(...)`, `.guard_evidence` |
 | `windows` | `occlusion_ratio(window_id)` (1.0 = fully occluded), `main_window(pid)` (any layer), `floating_window(pid, layer=None)`, `list_app_windows(...)`, `find_window(...)`, `is_screen_locked()`, `ensure_session_unlocked()`, `capture_window(id, path)`, `display_scale(image, window)` (`CuaDriver` overlay windows filtered by default) |
 | `vision` | `.capture(name) -> Shot` (carries `.occlusion`), `.stable_shot(name)` (two identical buffers), `.save_template(name, shot, box_px)`, `.locate_template(name, shot=, threshold=0.85) -> Match`, `.assert_visual(name, shot=, mask_rects=, max_diff_ratio=0.0) -> DiffResult` |
@@ -193,11 +193,24 @@ Notes that prevent dead ends:
 
 `./Tests/E2E/run_e2e.sh` exits 0, **and**
 `Tests/E2E/artifacts/<run>/manifest.json` (also `latest`) shows the launch
-context, `executable_sha256`, guard mode, `guarded_calls`/`observation_only`,
+context, `executable_sha256`, `codesign_authority`, `entitlement_keys`,
+`build_configuration`, `relaunch_count`, `oslog_issue_count`/`oslog_issues`,
+guard mode, `guarded_calls`/`observation_only`,
 Retina scale, `occlusion_ratio` per capture, per-call guard evidence, and
 per-step `actual.png`/`baseline.png`/`diff.png` with `diff_ratio`, `ssim`, and
 `bbox_px`. Read the manifest and images once: truncated SwiftUI text, contrast
 failures, blank Metal/Charts surfaces, and misplaced controls still pass pixels.
+
+Verify delivery parity before installing or publishing a Release bundle:
+
+```bash
+E2E_APP_PATH=/path/to/Release/MyApp.app ./Tests/E2E/run_e2e.sh -q
+macos-e2e verify-receipt --app /path/to/Release/MyApp.app --require-relaunch --require-signed --max-oslog-issues 0
+```
+
+`verify-receipt` fails if the tested `executable_sha256` differs from the
+delivered binary, if `guarded_calls == 0`, if no cold `app.relaunch()` ran, or
+if captured OSLog entries contain Keychain/Security errors or runtime faults.
 
 Baselines: inspect a freshly created one before trusting it. Refreeze with
 `E2E_UPDATE_BASELINES=1 ./Tests/E2E/run_e2e.sh`. Start `max_diff_ratio` at 0.0
@@ -211,10 +224,21 @@ Assert state first, pixels second. `E2E_EXTRA_ARGS` appends launch arguments.
   global hotkeys, real screen capture, or auth/network keeps E2E deterministic,
   but leaves those paths untested. Name every bypassed subsystem in the report
   and cover it with targeted tests or real-path verification.
-- **Test restart persistence and failure modes**: Verify user state persists
-  across a fresh relaunch in `--e2e-root`, and test degraded/error paths (e.g.
-  sign-out when an auxiliary backend is unreachable), not only in-memory happy
-  paths.
+- **Test the delivered Release/commercial artifact, not just Debug/open-source**:
+  Run `E2E_APP_PATH=<signed Release .app>` and gate delivery with
+  `macos-e2e verify-receipt --app <app> --require-relaunch --require-signed --max-oslog-issues 0`.
+  Debug `#if DEBUG` entitlement overrides, `InMemory` stores, and unsigned builds
+  hide real Keychain ACL, signing, and commercial plugin wiring bugs.
+- **Test cold-restart persistence and post-unlock core writes**: Whenever a flow
+  mutates durable state (license/Pro activation, login, preferences, document
+  edits), call `app.relaunch()` in `--e2e-root` and re-assert both the persisted
+  state and the core user action (e.g. opening a lazy-loaded document and typing
+  real text through to autosave), not only in-memory happy paths.
+- **Inspect captured `oslog_issues`**: The harness automatically queries macOS
+  Unified Logging for the launched PIDs and records `keychain_error`
+  (`CSSMERR_*`/`errSec*`), `runtime_fault`, and crash lines in `manifest.json`.
+  Treat unexpected Keychain or Security faults as regressions even if the UI
+  looked green in memory.
 - **Test post-action main-thread responsiveness**: After a heavy or async flow
   completes (OCR, save, sync), immediately fire a follow-up action or AX
   readback to catch post-completion main-thread freezes (e.g. synchronous

@@ -146,6 +146,9 @@ class AppLifecycle:
     _pid: int | None = None
     _window: WindowInfo | None = None
     _result: LaunchResult | None = None
+    launched_pids: list[int] = field(default_factory=list)
+    relaunch_count: int = 0
+    launch_started_at: str | None = None
 
     # --- build -----------------------------------------------------------
     def build(self, configuration: str = "Debug") -> Path:
@@ -285,6 +288,8 @@ class AppLifecycle:
             raise E2EError(f"{app_path} does not exist; build the app first")
         bundle_id = self.bundle_id or bundle_id_of(app_path)
         self._acquire_lock(bundle_id)
+        if self.launch_started_at is None:
+            self.launch_started_at = time.strftime("%Y-%m-%d %H:%M:%S")
         args = list(self.launch_args)
         if "--e2e-testing" not in args:
             args.insert(0, "--e2e-testing")
@@ -325,6 +330,8 @@ class AppLifecycle:
             )
 
         self._pid = pid
+        if pid not in self.launched_pids:
+            self.launched_pids.append(pid)
         self._window = window
         self.window_id = window.window_id
         time.sleep(min(self.settle, 5.0))
@@ -341,6 +348,31 @@ class AppLifecycle:
             focus_after=sample_focus(),
         )
         return self._result
+
+    def relaunch(
+        self,
+        *,
+        extra_args: list[str] | None = None,
+        settle: float | None = None,
+    ) -> LaunchResult:
+        """Stop the running process cleanly and cold-launch a fresh instance for persistence checks."""
+        old_pid = self._pid
+        self.stop()
+        saved_args = list(self.launch_args)
+        saved_settle = self.settle
+        try:
+            if extra_args:
+                self.launch_args = saved_args + list(extra_args)
+            if settle is not None:
+                self.settle = settle
+            result = self.launch()
+        finally:
+            self.launch_args = saved_args
+            self.settle = saved_settle
+        if old_pid is not None and result.pid == old_pid:
+            raise E2EError(f"relaunch bound the same pid {old_pid}; cold restart did not occur")
+        self.relaunch_count += 1
+        return result
 
     def _wait_ax_ready(self, pid: int, window_id: int, timeout: float = 8.0) -> bool:
         """Wait until the window exposes an AX tree, not just a WindowServer surface."""

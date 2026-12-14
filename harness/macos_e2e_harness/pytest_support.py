@@ -22,6 +22,7 @@ import pytest
 
 from .app_lifecycle import AppLifecycle
 from .errors import CaptureError
+from .receipt import collect_oslog_issues, executable_sha256, inspect_app_bundle
 from .safe_driver import SafeDriver
 from .vision import RunRecorder, Vision
 from .windows import ensure_session_unlocked
@@ -98,6 +99,9 @@ def e2e_config() -> dict:
 
 _GUARDED_CALLS = 0
 _DRIVER_EXECUTED = False
+_RELAUNCH_COUNT = 0
+_OSLOG_ISSUE_COUNT = 0
+_EXECUTABLE_SHA256: str | None = None
 
 
 @pytest.fixture(scope="session")
@@ -132,14 +136,35 @@ def app(e2e_config, recorder) -> AppLifecycle:
     if e2e_config.get("build"):
         lifecycle.build(configuration=e2e_config.get("configuration", "Debug"))
     result = lifecycle.launch()
+    bundle_info = inspect_app_bundle(result.app_path)
+    global _EXECUTABLE_SHA256, _RELAUNCH_COUNT, _OSLOG_ISSUE_COUNT
+    _EXECUTABLE_SHA256 = bundle_info.get("executable_sha256")
     recorder.set_context(
         launch=result.as_dict(),
-        executable_sha256=_executable_sha256(result.app_path),
+        executable_sha256=bundle_info.get("executable_sha256"),
+        codesign_authority=bundle_info.get("codesign_authority"),
+        team_identifier=bundle_info.get("team_identifier"),
+        entitlement_keys=bundle_info.get("entitlement_keys"),
+        build_configuration=bundle_info.get("build_configuration"),
+        short_version=bundle_info.get("short_version"),
+        bundle_version=bundle_info.get("bundle_version"),
     )
     try:
         yield lifecycle
     finally:
         lifecycle.stop()
+        _RELAUNCH_COUNT = lifecycle.relaunch_count
+        oslog_issues = collect_oslog_issues(
+            lifecycle.launched_pids,
+            start_time=lifecycle.launch_started_at,
+        )
+        _OSLOG_ISSUE_COUNT = len(oslog_issues)
+        recorder.set_context(
+            relaunch_count=lifecycle.relaunch_count,
+            launched_pids=lifecycle.launched_pids,
+            oslog_issue_count=len(oslog_issues),
+            oslog_issues=oslog_issues,
+        )
 
 
 @pytest.fixture(scope="session")
@@ -184,8 +209,10 @@ def vision(app, recorder, e2e_config) -> Vision:
 def pytest_terminal_summary(terminalreporter) -> None:
     if not _DRIVER_EXECUTED:
         return
+    sha_short = (_EXECUTABLE_SHA256 or "unknown")[:12]
     terminalreporter.write_line(
-        f"macos-e2e: guarded_calls={_GUARDED_CALLS}"
+        f"macos-e2e: guarded_calls={_GUARDED_CALLS} relaunches={_RELAUNCH_COUNT} "
+        f"oslog_issues={_OSLOG_ISSUE_COUNT} sha256={sha_short}"
         + (" (observation-only run: no background action was verified)" if _GUARDED_CALLS == 0 else "")
     )
 

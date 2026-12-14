@@ -18,6 +18,7 @@ from .app_lifecycle import AppLifecycle
 from .audit import audit_aggregate, audit_call
 from .cua import CuaDriver, find_binary
 from .errors import CaptureError
+from .receipt import verify_receipt
 from .scaffold import scaffold_e2e
 from .windows import capture_window, find_screencapture, is_screen_locked, list_windows, main_window, window_by_id
 
@@ -253,6 +254,26 @@ def cmd_do(args: argparse.Namespace) -> int:
     return exit_code
 
 
+def cmd_verify_receipt(args: argparse.Namespace) -> int:
+    """Verify that a built/installed .app matches a passing guarded E2E receipt."""
+    manifest = Path(args.manifest) if args.manifest else Path(args.project).resolve() / "Tests" / "E2E" / "artifacts" / "latest" / "manifest.json"
+    ok, report = verify_receipt(
+        app_path=Path(args.app),
+        manifest_path=manifest,
+        require_relaunch=args.require_relaunch,
+        require_signed=args.require_signed,
+        max_oslog_issues=args.max_oslog_issues,
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        for item in report["checks"]:
+            print(f"[{_ok(item['ok'])}] {item['check']:<28} {item['detail']}")
+        if not ok:
+            print(f"Receipt verification FAILED for {args.app} against {manifest}", file=sys.stderr)
+    return 0 if ok else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="macos-e2e", description="Local macOS Swift E2E harness")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -314,6 +335,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit_agg = sub.add_parser("audit-aggregate", help="aggregate <root>/*/metrics.tsv audit runs")
     p_audit_agg.add_argument("root", nargs="?", default=".", help="audit root directory")
     p_audit_agg.set_defaults(func=lambda a: audit_aggregate(Path(a.root)))
+
+    p_verify = sub.add_parser("verify-receipt", help="verify a .app binary matches a passing guarded E2E manifest")
+    p_verify.add_argument("--app", required=True, help="path to the built or installed .app bundle")
+    p_verify.add_argument("--manifest", help="path to manifest.json (default: <project>/Tests/E2E/artifacts/latest/manifest.json)")
+    p_verify.add_argument("--project", default=".", help="project root when --manifest is omitted")
+    p_verify.add_argument("--require-relaunch", action="store_true", help="require at least one cold app.relaunch() in the run")
+    p_verify.add_argument("--require-signed", action="store_true", help="require Developer ID or Apple Distribution signature")
+    p_verify.add_argument("--max-oslog-issues", type=int, default=None, help="fail if captured OSLog fault/security issue count exceeds this limit")
+    p_verify.add_argument("--json", action="store_true")
+    p_verify.set_defaults(func=cmd_verify_receipt)
     return parser
 
 
