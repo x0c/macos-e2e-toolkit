@@ -7,7 +7,7 @@ name = "macos-e2e-harness"
 version = "0.2.0"
 description = "Background, focus-safe E2E testing harness and CUA audit toolkit for macOS desktop apps"
 readme = "README.md"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 requires-python = ">=3.11"
 dependencies = [
   "pyobjc-core",

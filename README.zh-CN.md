@@ -2,7 +2,7 @@
 
 # macos-e2e-toolkit
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Platform: macOS](https://img.shields.io/badge/Platform-macOS-black.svg)](#前置条件)
 [![skills.sh](https://skills.sh/b/x0c/macos-e2e-toolkit)](https://skills.sh/x0c/macos-e2e-toolkit)
 
@@ -152,4 +152,4 @@ SwiftUI 的 `WindowGroup` 在后台启动（`open -g`）时默认不会创建窗
 | **[agent-doc-skills](https://github.com/x0c/agent-doc-skills)** | 可导航的项目知识库技能集（`doc-init`、`doc-update`、`doc-compact`），避免 Agent 每次会话重新摸索仓库。 |
 | **[seshkit](https://github.com/x0c/seshkit)** | 解析并导出 Claude Code、Codex、OpenCode、Cursor、Pi 与 Antigravity 的本地会话记录。 |
 
-[MIT License](LICENSE)
+[MITNC-1.0 License](LICENSE)

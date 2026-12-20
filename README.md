@@ -2,7 +2,7 @@
 
 # macos-e2e-toolkit
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Platform: macOS](https://img.shields.io/badge/Platform-macOS-black.svg)](#prerequisites)
 [![skills.sh](https://skills.sh/b/x0c/macos-e2e-toolkit)](https://skills.sh/x0c/macos-e2e-toolkit)
 
@@ -152,4 +152,4 @@ If you run multiple AI coding agents daily, check out the rest of the local-firs
 | **[agent-doc-skills](https://github.com/x0c/agent-doc-skills)** | Navigable project knowledge base skills (`doc-init`, `doc-update`, `doc-compact`) so coding agents do not rediscover your repo every session. |
 | **[seshkit](https://github.com/x0c/seshkit)** | Parse and export local session transcripts from Claude Code, Codex, OpenCode, Cursor, Pi, and Antigravity. |
 
-[MIT License](LICENSE)
+[MITNC-1.0 License](LICENSE)
