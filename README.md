@@ -2,6 +2,10 @@
 
 # macos-e2e-toolkit
 
+<!-- no-claude-badge:start -->
+[![Anthropic Claude: Prohibited](https://img.shields.io/badge/Anthropic_Claude-Prohibited-dc2626.svg)](./LICENSE)
+<!-- no-claude-badge:end -->
+
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Platform: macOS](https://img.shields.io/badge/Platform-macOS-black.svg)](#prerequisites)
 [![skills.sh](https://skills.sh/b/x0c/macos-e2e-toolkit)](https://skills.sh/x0c/macos-e2e-toolkit)
